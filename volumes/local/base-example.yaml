@@ -1,0 +1,69 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: local-pv
+spec:
+  storageClassName: local-storage
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  local:
+    path: /mnt/data # 该路径需要在指定节点上存在，即手动创建该目录
+  persistentVolumeReclaimPolicy: Delete
+  volumeMode: Filesystem
+  nodeAffinity: # 指定该 PV 只能被调度到特定（k3s-n1）节点上
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - k3s-n1 # 替换为你的节点名称
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: local-pvc
+spec:
+  resources:
+    requests:
+      storage: 512Mi # 至少512Mi大小的存储
+  volumeMode: Filesystem
+  storageClassName: local-storage
+  accessModes:
+    - ReadWriteOnce
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: local-pv-deploy
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      name: local-pv-deploy
+  template:
+    metadata:
+      labels:
+        name: local-pv-deploy
+    spec:
+      containers:
+        - name: local-pv-deploy
+          image: "nginx:1.22"
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "250m"
+            limits:
+              memory: "128Mi"
+              cpu: "500m"
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - mountPath: "/usr/share/nginx/html"
+              name: storage
+      volumes:
+        - name: storage
+          persistentVolumeClaim:
+            claimName: local-pvc
